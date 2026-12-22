@@ -44,6 +44,8 @@ class Game extends Model
         'external_id',
         'opponent',
         'opponent_team_id',
+        'opponent_logo_path',
+        'opponent_logo_light_path',
         'is_home',
         'game_date',
         'venue',
@@ -127,15 +129,25 @@ class Game extends Model
     }
 
     /**
-     * Herb rywala: z bazy rywali, a gdy rywal to nasza drużyna albo inna drużyna klubu - herb klubu.
+     * Herb rywala: z bazy rywali, logo wgrane przy samym meczu (jednorazowy rywal spoza bazy),
+     * a gdy rywal to nasza drużyna albo inna drużyna klubu - herb klubu.
      */
     public function opponentLogoPath(): ?string
     {
         return $this->opponentTeam?->logoPath()
+            ?? ($this->opponent_logo_path ?: null)
             ?? $this->ownOpponentTeam()?->logoPath()
             ?? (collect([$this->opponent])->filter()->contains(fn (string $name) => Str::contains(ScheduleImporter::key($name), app(SiteSettings::class)->clubNameKeys()))
                 ? (app(SiteSettings::class)->get('logo') ?: asset('img/logo-256.webp'))
                 : null);
+    }
+
+    /**
+     * Logo rywala na ciemne tło: z bazy rywali albo wgrane przy samym meczu.
+     */
+    public function opponentLogoLightPath(): ?string
+    {
+        return $this->opponentTeam?->logoLightPath() ?? ($this->opponent_logo_light_path ?: null);
     }
 
     public function involvesTeam(?Team $team): bool
@@ -149,17 +161,20 @@ class Game extends Model
     }
 
     /**
-     * Nazwa przeciwnika do wyświetlenia: preferuje powiązaną drużynę rywala,
-     * w przeciwnym razie wolny tekst wpisany ręcznie.
+     * Nazwa przeciwnika do wyświetlenia: z pola „Przeciwnik (nazwa)”, a gdy puste - pełna nazwa drużyny z bazy rywali.
+     * Nazwa w bazie bywa z dopiskiem kategorii („AZS Olsztyn (Kadet)”), w meczu wpisujemy ją bez niego.
      */
     public function opponentDisplayName(): string
     {
-        return $this->opponentTeam?->full_name ?: $this->opponent;
+        return filled($this->opponent) ? $this->opponent : (string) $this->opponentTeam?->full_name;
     }
 
+    /**
+     * Krótka nazwa (np. w kalendarzu): skrót ustawiony w bazie rywali, a bez niego nazwa z meczu.
+     */
     public function opponentShortName(): string
     {
-        return $this->opponentTeam?->displayName() ?: $this->opponent;
+        return $this->opponentTeam?->short_name ?: $this->opponentDisplayName();
     }
 
     /**

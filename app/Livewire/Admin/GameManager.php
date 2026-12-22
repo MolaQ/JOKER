@@ -8,6 +8,7 @@ use App\Livewire\Concerns\SortsTable;
 use App\Models\AuditLog;
 use App\Models\Competition;
 use App\Models\Game;
+use App\Models\LeagueStanding;
 use App\Models\RivalTeam;
 use App\Models\Season;
 use App\Models\Team;
@@ -15,19 +16,22 @@ use App\Models\Tournament;
 use App\Services\ScheduleImporter;
 use App\Services\StandingsCalculator;
 use App\Support\DuplicateGames;
+use App\Support\ThumbnailData;
 use App\Support\Trash;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 use Throwable;
 
 class GameManager extends Component
 {
-    use FiltersList, ShowsToasts, SortsTable, WithPagination;
+    use FiltersList, ShowsToasts, SortsTable, WithFileUploads, WithPagination;
 
     public bool $showModal = false;
 
@@ -52,6 +56,19 @@ class GameManager extends Component
     public string $opponent = '';
 
     public ?int $opponent_team_id = null;
+
+    /** Logo rywala spoza bazy (nowe, z edytora jak w panelu Rywale). */
+    public $opponentLogo = null;
+
+    /** Wariant logo rywala spoza bazy na ciemne tło. */
+    public $opponentLogoLight = null;
+
+    public ?string $existingOpponentLogo = null;
+
+    public ?string $existingOpponentLogoLight = null;
+
+    /** Zaznaczone: rywal spoza bazy (z logo) trafia do bazy rywali; puste: logo zostaje tylko przy tym meczu. */
+    public bool $addRivalToBase = false;
 
     public bool $is_home = true;
 
@@ -130,6 +147,9 @@ class GameManager extends Component
             'tournament_id' => 'nullable|required_if:kind,tournament|exists:tournaments,id',
             'opponent' => 'required|string|max:255',
             'opponent_team_id' => 'nullable|exists:rival_teams,id',
+            'opponentLogo' => 'nullable|image|max:2048',
+            'opponentLogoLight' => 'nullable|image|max:2048',
+            'addRivalToBase' => 'boolean',
             'is_home' => 'boolean',
             'game_date' => 'required|date',
             'venue' => 'nullable|string|max:255',
@@ -154,8 +174,103 @@ class GameManager extends Component
     public function updatedOpponentTeamId(): void
     {
         if ($this->opponent_team_id && $rivalTeam = RivalTeam::find($this->opponent_team_id)) {
-            $this->opponent = $rivalTeam->full_name;
+            // Nazwa do kalendarza bez dopisku kategorii z bazy, np. „AZS Olsztyn (Kadet)” → „AZS Olsztyn”.
+            $this->opponent = RivalTeam::nameWithoutCategory($rivalTeam->full_name);
         }
+
+        $this->pickOnlyCompetition();
+    }
+
+    public function updatedTeamId(): void
+    {
+        $this->pickOnlyCompetition();
+    }
+
+    public function updatedSeasonId(): void
+    {
+        $this->pickOnlyCompetition();
+    }
+
+    public function updatedGuestTeamId(): void
+    {
+        $this->pickOnlyCompetition();
+    }
+
+    /**
+     * Ligi do wyboru: z wybranego sezonu, w których gra nasza drużyna i rywal (z bazy albo nasza druga drużyna).
+     * Gdy żadna nie pasuje (np. rywal jeszcze bez tabeli), wszystkie ligi sezonu; obecna liga meczu zawsze zostaje na liście.
+     *
+     * @return Collection<int, Competition>
+     */
+    public function availableCompetitions(): Collection
+    {
+        $seasonCompetitions = Competition::query()->with('teams')
+            ->when($this->season_id, fn (Builder $query) => $query->where('season_id', $this->season_id))
+            ->orderBy('name')
+            ->get();
+
+        $matching = $seasonCompetitions
+            ->when($this->team_id, fn (Collection $list) => $list->filter(fn (Competition $competition) => $competition->teams->contains('id', $this->team_id)))
+            ->when($this->opponent_team_id, function (Collection $list) {
+                $rivalCompetitionIds = LeagueStanding::where('competitor_type', 'rival_team')->where('competitor_id', $this->opponent_team_id)->pluck('competition_id');
+
+                return $list->filter(fn (Competition $competition) => $rivalCompetitionIds->contains($competition->id));
+            })
+            ->when($this->guest_team_id, fn (Collection $list) => $list->filter(fn (Competition $competition) => $competition->teams->contains('id', $this->guest_team_id)));
+
+        $list = $matching->isNotEmpty() && ($this->team_id || $this->opponent_team_id || $this->guest_team_id) ? $matching : $seasonCompetitions;
+
+        if ($this->competition_id && ! $list->contains('id', $this->competition_id) && $current = Competition::find($this->competition_id)) {
+            $list->push($current);
+        }
+
+        return $list->values();
+    }
+
+    /**
+     * Gdy do drużyny i rywala pasuje dokładnie jedna liga, wybiera się sama.
+     */
+    private function pickOnlyCompetition(): void
+    {
+        if ($this->kind !== Game::KIND_LEAGUE || ! $this->team_id || (! $this->opponent_team_id && ! $this->guest_team_id)) {
+            return;
+        }
+
+        $list = $this->availableCompetitions();
+
+        if ($list->count() === 1) {
+            $this->competition_id = $list->first()->id;
+        } elseif ($this->competition_id && ! $list->contains('id', $this->competition_id)) {
+            $this->competition_id = null;
+        }
+    }
+
+    public function removeOpponentLogo(): void
+    {
+        $this->managedGames()->whereKey($this->editingId)->update(['opponent_logo_path' => null]);
+        $this->existingOpponentLogo = null;
+    }
+
+    public function removeOpponentLogoLight(): void
+    {
+        $this->managedGames()->whereKey($this->editingId)->update(['opponent_logo_light_path' => null]);
+        $this->existingOpponentLogoLight = null;
+    }
+
+    /**
+     * Obrazek, od którego zaczyna się wariant logo na ciemne tło: dopiero wybrane logo albo logo zapisane przy meczu.
+     */
+    private function lightSource(): ?string
+    {
+        if (! $this->showModal) {
+            return null;
+        }
+
+        if ($this->opponentLogo && method_exists($this->opponentLogo, 'temporaryUrl')) {
+            return $this->opponentLogo->temporaryUrl();
+        }
+
+        return $this->existingOpponentLogo ? ThumbnailData::src($this->existingOpponentLogo) : null;
     }
 
     public function updatingStatusFilter(): void
@@ -201,6 +316,7 @@ class GameManager extends Component
     public function openCreateModal(): void
     {
         $this->resetForm();
+        $this->season_id = Season::current()->value('id');
         $this->showModal = true;
     }
 
@@ -218,6 +334,8 @@ class GameManager extends Component
         $this->tournament_id = $game->tournament_id;
         $this->opponent = $game->opponent;
         $this->opponent_team_id = $game->opponent_team_id;
+        $this->existingOpponentLogo = $game->opponent_logo_path;
+        $this->existingOpponentLogoLight = $game->opponent_logo_light_path;
         $this->is_home = $game->is_home;
         $this->game_date = $game->game_date?->format('Y-m-d\TH:i');
         $this->venue = (string) $game->venue;
@@ -247,6 +365,8 @@ class GameManager extends Component
     public function save(): void
     {
         $validated = $this->validate();
+        unset($validated['opponentLogo'], $validated['opponentLogoLight'], $validated['addRivalToBase']);
+        $validated += $this->opponentLogoData($validated);
         $validated['mvp'] = trim((string) $validated['mvp']) ?: null;
         $this->applySetResults($validated);
 
@@ -281,6 +401,39 @@ class GameManager extends Component
         $this->closeModal();
     }
 
+    /**
+     * Rywal spoza bazy: z polem „Dodaj rywala do bazy” zapisuje go (z logo) w bazie rywali i przypina do meczu,
+     * bez niego logo zostaje tylko przy meczu.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function opponentLogoData(array &$validated): array
+    {
+        if ($validated['opponent_team_id'] ?? null) {
+            return [];
+        }
+
+        $logo = $this->opponentLogo?->store('rival-teams', 'public');
+        $logoLight = $this->opponentLogoLight?->store('rival-teams', 'public');
+
+        if ($this->addRivalToBase && ! $this->guest_team_id) {
+            $rival = RivalTeam::findByName($validated['opponent']) ?? RivalTeam::create(['full_name' => $validated['opponent']]);
+            $rival->update(array_filter([
+                'logo_path' => $rival->logo_path ?: ($logo ?: $this->existingOpponentLogo),
+                'logo_light_path' => $rival->logo_light_path ?: ($logoLight ?: $this->existingOpponentLogoLight),
+            ]));
+            $validated['opponent_team_id'] = $rival->id;
+
+            return ['opponent_logo_path' => null, 'opponent_logo_light_path' => null];
+        }
+
+        return array_filter([
+            'opponent_logo_path' => $logo,
+            'opponent_logo_light_path' => $logoLight,
+        ]);
+    }
+
     public function delete(int $id): void
     {
         $game = $this->managedGames()->findOrFail($id);
@@ -312,6 +465,7 @@ class GameManager extends Component
         $this->tournament_id = null;
         $this->opponent = '';
         $this->opponent_team_id = null;
+        $this->reset('opponentLogo', 'opponentLogoLight', 'existingOpponentLogo', 'existingOpponentLogoLight', 'addRivalToBase');
         $this->is_home = true;
         $this->game_date = '';
         $this->venue = '';
@@ -518,7 +672,7 @@ class GameManager extends Component
 
         $teams = Team::managedBy(Auth::user())->orderBy('display_order')->get();
         $seasons = Season::orderBy('start_date', 'desc')->get();
-        $competitions = Competition::orderBy('name')->get();
+        $competitions = $this->showModal ? $this->availableCompetitions() : collect();
         $tournaments = Tournament::orderByDesc('start_date')->get();
         $rivalTeams = RivalTeam::orderBy('full_name')->get();
 
@@ -530,6 +684,7 @@ class GameManager extends Component
             'tournaments' => $tournaments,
             'rivalTeams' => $rivalTeams,
             'allTeams' => Team::orderBy('display_order')->get(['id', 'name']),
+            'lightSource' => $this->lightSource(),
             'duplicateIds' => array_flip(DuplicateGames::gameIds(Auth::user())),
         ]);
     }

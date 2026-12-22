@@ -152,7 +152,7 @@
                             <div class="grid grid-cols-2 gap-4">
                                 <div>
                                     <label class="block text-sm font-medium text-gray-700">Drużyna</label>
-                                    <select wire:model="team_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-sky-500 focus:ring-sky-500">
+                                    <select wire:model.live="team_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-sky-500 focus:ring-sky-500">
                                         <option value="">Wybierz</option>
                                         @foreach($teams as $team)
                                             <option value="{{ $team->id }}">{{ $team->name }}</option>
@@ -162,7 +162,7 @@
                                 </div>
                                 <div>
                                     <label class="block text-sm font-medium text-gray-700">Sezon</label>
-                                    <select wire:model="season_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-sky-500 focus:ring-sky-500">
+                                    <select wire:model.live="season_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-sky-500 focus:ring-sky-500">
                                         <option value="">Wybierz</option>
                                         @foreach($seasons as $season)
                                             <option value="{{ $season->id }}">{{ $season->name }}</option>
@@ -174,18 +174,13 @@
 
                             <div>
                                 <label class="block text-sm font-medium text-gray-700">Drużyna rywala (z bazy)</label>
-                                <select wire:model="opponent_team_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-sky-500 focus:ring-sky-500">
-                                    <option value="">Brak (wpisz nazwę ręcznie poniżej)</option>
-                                    @foreach($rivalTeams as $rivalTeam)
-                                        <option value="{{ $rivalTeam->id }}">{{ $rivalTeam->full_name }}</option>
-                                    @endforeach
-                                </select>
+                                <x-search-select model="opponent_team_id" live class="mt-1" empty="— brak w bazie (wpisz nazwę poniżej) —" placeholder="Szukaj rywala…" :options="$rivalTeams->map(fn ($rivalTeam) => ['value' => (string) $rivalTeam->id, 'label' => $rivalTeam->full_name])->all()" />
                                 @error('opponent_team_id') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                             </div>
 
                             <div>
                                 <label class="block text-sm font-medium text-gray-700">Rywal to też nasza drużyna</label>
-                                <select wire:model="guest_team_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-sky-500 focus:ring-sky-500">
+                                <select wire:model.live="guest_team_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-sky-500 focus:ring-sky-500">
                                     <option value="">Nie</option>
                                     @foreach($allTeams as $team)
                                         <option value="{{ $team->id }}">{{ $team->name }}</option>
@@ -198,8 +193,48 @@
                             <div>
                                 <label class="block text-sm font-medium text-gray-700">Przeciwnik (nazwa)</label>
                                 <input type="text" wire:model="opponent" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-sky-500 focus:ring-sky-500">
+                                <p class="mt-1 text-xs text-gray-500">Tak rywal pokaże się w kalendarzu, na stronie meczu i na grafikach.</p>
                                 @error('opponent') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                             </div>
+
+                            @if(! $opponent_team_id && ! $guest_team_id)
+                                <div class="space-y-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700">Logo przeciwnika</label>
+                                        <p class="text-xs text-gray-500">Rywala nie ma w bazie: logo zapisze się przy tym meczu.</p>
+                                        @if($existingOpponentLogo && ! $opponentLogo)
+                                            <div class="mt-2 flex items-center gap-3">
+                                                <img src="{{ \App\Support\Media::url($existingOpponentLogo) }}" class="h-16 w-16 rounded object-contain" alt="">
+                                                <button type="button" wire:click="removeOpponentLogo" class="text-xs text-red-600 underline">Usuń logo</button>
+                                            </div>
+                                        @endif
+                                        @if($opponentLogo)
+                                            <img src="{{ $opponentLogo->temporaryUrl() }}" class="mt-2 h-16 w-16 rounded object-contain" alt="Podgląd">
+                                        @endif
+                                        <x-photo-cropper model="opponentLogo" class="mt-2" :preview="false" aspect="free" format="png" :width="400" label="Wybierz logo" />
+                                        @error('opponentLogo') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700">Logo na ciemne tło (opcjonalnie)</label>
+                                        <p class="text-xs text-gray-500">Np. białe zamiast granatowego, do miniatur transmisji. „Zacznij od zwykłego logo”, potem Usuń tło, Usuń kolor i Zamień kolor.</p>
+                                        @if($existingOpponentLogoLight && ! $opponentLogoLight)
+                                            <div class="mt-2 flex items-center gap-3">
+                                                <img src="{{ \App\Support\Media::url($existingOpponentLogoLight) }}" class="h-16 w-16 rounded bg-slate-900 object-contain p-1" alt="">
+                                                <button type="button" wire:click="removeOpponentLogoLight" class="text-xs text-red-600 underline">Usuń wariant</button>
+                                            </div>
+                                        @endif
+                                        @if($opponentLogoLight)
+                                            <img src="{{ $opponentLogoLight->temporaryUrl() }}" class="mt-2 h-16 w-16 rounded bg-slate-900 object-contain p-1" alt="Podgląd">
+                                        @endif
+                                        <x-photo-cropper model="opponentLogoLight" class="mt-2" :preview="false" aspect="free" format="png" :width="400" label="Wybierz plik" :start-from="$lightSource" start-label="Zacznij od zwykłego logo" dark />
+                                        @error('opponentLogoLight') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                                    </div>
+                                    <label class="flex items-start gap-2">
+                                        <input type="checkbox" wire:model="addRivalToBase" class="mt-0.5 rounded border-gray-300 text-sky-700 focus:ring-sky-500">
+                                        <span class="text-sm text-gray-700">Dodaj rywala do bazy<span class="block text-xs text-gray-500">Rywal z tą nazwą i logo trafi do panelu Rywale i będzie do wyboru przy kolejnych meczach.</span></span>
+                                    </label>
+                                </div>
+                            @endif
 
                             <div>
                                 <label class="block text-sm font-medium text-gray-700">Rodzaj meczu</label>

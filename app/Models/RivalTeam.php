@@ -60,6 +60,14 @@ class RivalTeam extends Model
     }
 
     /**
+     * Nazwa bez dopisku kategorii w nawiasie na końcu („AZS Olsztyn (Kadet)” → „AZS Olsztyn”), do pola „Przeciwnik (nazwa)” w meczu.
+     */
+    public static function nameWithoutCategory(string $name): string
+    {
+        return trim((string) preg_replace('/\s*\([^()]*\)\s*$/u', '', $name)) ?: trim($name);
+    }
+
+    /**
      * Własne logo drużyny, a gdy go nie ma, logo klubu.
      */
     public function logoPath(): ?string
