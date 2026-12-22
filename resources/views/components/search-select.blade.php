@@ -5,10 +5,12 @@
     // Napis, gdy nic nie wybrano (pusta wartość), np. „— nowa drużyna (wpisz nazwę) —”.
     'empty' => '— wybierz —',
     'placeholder' => 'Wpisz, aby wyszukać…',
+    // true = wybór od razu trafia do Livewire (jak wire:model.live), np. żeby uzupełnić inne pola.
+    'live' => false,
 ])
 {{-- Wybór z długiej listy z wyszukiwaniem (resources/js/search-select.js). --}}
 {{-- Nowy klucz przy zmianie listy: Livewire podmienia element i wyszukiwarka dostaje aktualne pozycje. --}}
-<div wire:key="search-select-{{ $model }}-{{ md5(json_encode($options)) }}" x-data="searchSelect($wire.$entangle(@js($model)), @js(array_values($options)), @js($empty))" x-on:click.outside="open = false" x-on:keydown.escape.stop="open = false" {{ $attributes->merge(['class' => 'relative']) }}>
+<div wire:key="search-select-{{ $model }}-{{ md5(json_encode($options)) }}" x-data="searchSelect($wire.$entangle(@js($model), @js((bool) $live)), @js(array_values($options)), @js($empty))" x-on:click.outside="open = false" x-on:keydown.escape.stop="open = false" {{ $attributes->merge(['class' => 'relative']) }}>
     <div class="relative">
         <input type="text" x-ref="input" x-model="query" x-on:focus="show()" x-on:input="show()" x-on:keydown.down.prevent="move(1)" x-on:keydown.up.prevent="move(-1)" x-on:keydown.enter.prevent="pick()"
             :placeholder="selected ? selected.label : @js($placeholder)"

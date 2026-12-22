@@ -54,9 +54,12 @@ class ThumbnailData
         $ownOpponent = $rival ? null : $game->ownOpponentTeam();
 
         // Rywal to nasza druga drużyna (np. kadeci jako „LOMS Joker Piła II”) albo inna drużyna klubu: herb klubu.
-        $opponent = $ownOpponent || (! $rival && $game->opponentLogoPath())
-            ? self::ours($game->opponentDisplayName(), $ownOpponent)
-            : self::side($game->opponentDisplayName(), $rival?->logoPath(), self::rivalColor($rival), $rival ? 'rival:'.$rival->id : '');
+        $opponent = match (true) {
+            // Jednorazowy rywal spoza bazy z logo wgranym przy meczu.
+            ! $rival && filled($game->opponent_logo_path) => self::side($game->opponentDisplayName(), $game->opponent_logo_path, self::rivalColor(null)),
+            $ownOpponent || (! $rival && $game->opponentLogoPath()) => self::ours($game->opponentDisplayName(), $ownOpponent),
+            default => self::side($game->opponentDisplayName(), $rival?->logoPath(), self::rivalColor($rival), $rival ? 'rival:'.$rival->id : ''),
+        };
         [$home, $away] = $game->is_home ? [$ours, $opponent] : [$opponent, $ours];
 
         return [
