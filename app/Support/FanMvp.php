@@ -21,7 +21,8 @@ use Illuminate\Support\Collection;
 
 /**
  * Kibicowskie MVP: zalogowani kibice przez kilka godzin od rozpoczęcia meczu wybierają najlepszego zawodnika klubu.
- * Wynik widać dopiero po zakończeniu głosowania; zawodnik nie głosuje na siebie, a rodzic na swoje dziecko.
+ * Wynik widać dopiero po zakończeniu głosowania; zawodnik nie głosuje na siebie.
+ * Rodzic głosuje na swoje dziecko, chyba że wyłączono to w ustawieniach.
  * Głosowanie zawodników można wyłączyć w ustawieniach (wtedy głosują tylko kibice i rodzice).
  */
 class FanMvp
@@ -208,14 +209,14 @@ class FanMvp
     }
 
     /**
-     * Zawodnicy, na których ta osoba nie może głosować: ona sama i jej dzieci.
+     * Zawodnicy, na których ta osoba nie może głosować: ona sama i (gdy wyłączono głosowanie rodziców na swoje dziecko) jej dzieci.
      *
      * @return array<int, string> id zawodnika => powód
      */
     public static function blocked(User $user): array
     {
         $own = Player::where('user_id', $user->id)->pluck('id')->mapWithKeys(fn ($id) => [(int) $id => __('Nie można oddać głosu na samego siebie')]);
-        $children = $user->children()->pluck('players.id')->mapWithKeys(fn ($id) => [(int) $id => __('Nie można głosować na swoje dziecko')]);
+        $children = self::parentsVoteOwn() ? collect() : $user->children()->pluck('players.id')->mapWithKeys(fn ($id) => [(int) $id => __('Nie można głosować na swoje dziecko')]);
 
         return $own->all() + $children->all();
     }
@@ -238,6 +239,11 @@ class FanMvp
         return Player::whereNotNull('user_id')->pluck('user_id')
             ->concat(RoleAssignment::active()->where('role', UserRole::Player->value)->pluck('user_id'))
             ->map(fn ($id) => (int) $id)->unique()->values();
+    }
+
+    public static function parentsVoteOwn(): bool
+    {
+        return (bool) app(SiteSettings::class)['fan_mvp_parents_vote_own'];
     }
 
     public static function playersVote(): bool

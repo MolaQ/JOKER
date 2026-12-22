@@ -41,7 +41,18 @@ test('a logged in fan votes once and can change the vote while the window is ope
     expect(FanMvpVote::count())->toBe(1)->and(FanMvp::votedFor($this->fan, $this->game))->toBe($this->bartek->id);
 });
 
-test('a player cannot vote for himself and a parent cannot vote for their child', function () {
+test('a parent can vote for their own child by default', function () {
+    $parent = User::factory()->create(['role' => UserRole::Parent, 'is_active' => true]);
+    $this->adam->guardians()->attach($parent->id);
+
+    Livewire::actingAs($parent)->test(FanMvpPanel::class, ['type' => 'game', 'id' => $this->game->id])->assertDontSee('Nie można głosować na swoje dziecko')->assertSee('Atakujący');
+
+    expect(FanMvp::vote($parent, $this->game, $this->adam->id))->toBeNull()
+        ->and(FanMvp::votedFor($parent, $this->game))->toBe($this->adam->id);
+});
+
+test('a player cannot vote for himself and a parent cannot vote for their child when switched off', function () {
+    app(SiteSettings::class)->set(['fan_mvp_parents_vote_own' => false]);
     $playerUser = User::factory()->create(['role' => UserRole::Fan, 'is_active' => true]);
     $this->adam->update(['user_id' => $playerUser->id]);
     $parent = User::factory()->create(['role' => UserRole::Parent, 'is_active' => true]);
