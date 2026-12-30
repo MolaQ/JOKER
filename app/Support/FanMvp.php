@@ -120,11 +120,21 @@ class FanMvp
             return 'off';
         }
 
-        if (now()->lt($start)) {
+        // Mecz rozpoczęty przed godziną z harmonogramu (stolik kliknął „Rozpocznij” z niezmienioną godziną planowaną,
+        // bo turniej szedł szybciej) ma głosowanie od razu, a nie dopiero od planowanej godziny.
+        if (now()->lt($start) && ! self::underway($match)) {
             return 'before';
         }
 
         return now()->lt(self::endsAt($match)) ? 'open' : 'closed';
+    }
+
+    /**
+     * Mecz turnieju już się toczy albo ma wynik, niezależnie od godziny w harmonogramie.
+     */
+    public static function underway(Model $match): bool
+    {
+        return $match instanceof TournamentMatch && $match->hasStarted();
     }
 
     /**
@@ -489,7 +499,10 @@ class FanMvp
 
         $from = now()->subHours(self::hours());
         $games = Game::with('team')->whereBetween('game_date', [$from, now()])->where('status', '!=', 'cancelled')->get();
-        $matches = TournamentMatch::with(['home.competitor', 'away.competitor', 'category.tournament'])->whereBetween('starts_at', [$from, now()])
+        // Także mecze turnieju rozpoczęte przed godziną z harmonogramu (godzina jeszcze przed nami, a mecz już trwa).
+        $matches = TournamentMatch::with(['home.competitor', 'away.competitor', 'category.tournament'])
+            ->where(fn ($query) => $query->whereBetween('starts_at', [$from, now()])
+                ->orWhere(fn ($early) => $early->where('starts_at', '>', now())->where(fn ($started) => $started->where('is_live', true)->orWhereNotNull('home_sets'))))
             ->where(fn ($query) => $query->whereHas('home', fn ($home) => $home->where('competitor_type', 'team'))->orWhereHas('away', fn ($away) => $away->where('competitor_type', 'team')))
             ->get();
 
