@@ -88,8 +88,9 @@ class TournamentScorer extends Component
         $home = collect($counted)->filter(fn (array $set) => $set[0] > $set[1])->count();
         $away = collect($counted)->filter(fn (array $set) => $set[1] > $set[0])->count();
 
-        if ($finish && ($sets === [] || $home === $away)) {
-            $this->addError("rows.{$id}.sets", __('Mecz kończy się, gdy jedna drużyna wygrała więcej setów.'));
+        // Remis w setach (np. 1:1) kończy tylko mecz grupowy; drabinka i mecz o miejsce potrzebują zwycięzcy.
+        if ($finish && ($sets === [] || ($home === $away && ! $match->allowsDraw()))) {
+            $this->addError("rows.{$id}.sets", $sets === [] ? __('Wpisz wynik setów, żeby zakończyć mecz.') : __('Ten mecz musi mieć zwycięzcę: kończy się, gdy jedna drużyna wygrała więcej setów.'));
 
             return;
         }

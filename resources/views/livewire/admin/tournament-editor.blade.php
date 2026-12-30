@@ -140,10 +140,10 @@
             </div>
 
             <div class="rounded-lg border border-gray-200 p-4">
-                @php $scoringFields = ['win' => 'Wygrana', 'win_tiebreak' => 'Wygrana w tie-breaku', 'loss_tiebreak' => 'Porażka w tie-breaku', 'loss' => 'Porażka', 'per_set' => 'Za każdy wygrany set']; @endphp
+                @php $scoringFields = ['win' => 'Wygrana', 'win_tiebreak' => 'Wygrana w tie-breaku', 'loss_tiebreak' => 'Porażka w tie-breaku', 'draw' => 'Remis', 'loss' => 'Porażka', 'per_set' => 'Za każdy wygrany set']; @endphp
                 <p class="text-sm font-semibold text-gray-900">Punktacja meczów grupowych (domyślna dla wszystkich grup)</p>
-                <p class="text-xs text-gray-500">Tie-break to mecz rozstrzygnięty w ostatnim secie (2:1, 3:2). Grupa może mieć własną punktację w zakładce „Grupy”.</p>
-                <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                <p class="text-xs text-gray-500">Tie-break to mecz rozstrzygnięty w ostatnim secie (2:1, 3:2). Remis to równa liczba wygranych setów (np. 1:1, gdy gra się na dwa sety), możliwy tylko w meczach grupowych. Grupa może mieć własną punktację w zakładce „Grupy”.</p>
+                <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-6">
                     @foreach($scoringFields as $field => $fieldName)
                         <label class="text-sm text-gray-700">{{ $fieldName }}
                             <input type="number" min="0" max="20" wire:model.blur.live="scoring.{{ $field }}" class="{{ $input }} mt-1">
@@ -437,7 +437,7 @@
                         @endif
 
                         <div>
-                            @php $scoringFields = ['win' => 'Wygrana', 'win_tiebreak' => 'Wygrana w tie-breaku', 'loss_tiebreak' => 'Porażka w tie-breaku', 'loss' => 'Porażka', 'per_set' => 'Za każdy wygrany set']; @endphp
+                            @php $scoringFields = ['win' => 'Wygrana', 'win_tiebreak' => 'Wygrana w tie-breaku', 'loss_tiebreak' => 'Porażka w tie-breaku', 'draw' => 'Remis', 'loss' => 'Porażka', 'per_set' => 'Za każdy wygrany set']; @endphp
                             <label class="flex items-start gap-2 text-sm text-gray-700">
                                 <input type="checkbox" wire:model.live="groupScoring.{{ $group->id }}.custom" class="mt-0.5 shrink-0 rounded border-gray-300 text-sky-700">
                                 <span>Własna punktacja grupy <span class="block text-xs text-gray-500 sm:inline">(inaczej obowiązuje punktacja turnieju)</span></span>

@@ -13,16 +13,17 @@ use Illuminate\Support\Collection;
  * Tabele grup i klasyfikacja końcowa turnieju.
  *
  * Punktacja i kryteria kolejności ustawiane w panelu (turniej, ewentualnie własne w grupie);
- * domyślnie jak w siatkówce: 3 pkt za wygraną, 2 w tie-breaku, 1 za porażkę w tie-breaku.
+ * domyślnie jak w siatkówce: 3 pkt za wygraną, 2 w tie-breaku, 1 za porażkę w tie-breaku, 1 za remis
+ * (remis w setach, np. 1:1, możliwy tylko w meczach grupowych).
  */
 class TournamentTable
 {
     /**
-     * Domyślna punktacja: wygrana 3, wygrana w tie-breaku 2, porażka w tie-breaku 1, porażka 0, bez punktów za sety.
+     * Domyślna punktacja: wygrana 3, wygrana w tie-breaku 2, porażka w tie-breaku 1, remis 1, porażka 0, bez punktów za sety.
      *
-     * @var array{win: int, win_tiebreak: int, loss_tiebreak: int, loss: int, per_set: int}
+     * @var array{win: int, win_tiebreak: int, loss_tiebreak: int, draw: int, loss: int, per_set: int}
      */
-    public const DEFAULT_SCORING = ['win' => 3, 'win_tiebreak' => 2, 'loss_tiebreak' => 1, 'loss' => 0, 'per_set' => 0];
+    public const DEFAULT_SCORING = ['win' => 3, 'win_tiebreak' => 2, 'loss_tiebreak' => 1, 'draw' => 1, 'loss' => 0, 'per_set' => 0];
 
     /**
      * Kryteria kolejności w tabeli, do ustawienia w panelu (kolejność ma znaczenie).
@@ -43,7 +44,7 @@ class TournamentTable
     /**
      * Punktacja i kryteria grupy: własne grupy, inaczej turnieju, inaczej domyślne.
      *
-     * @return array{win: int, win_tiebreak: int, loss_tiebreak: int, loss: int, per_set: int, criteria: list<string>}
+     * @return array{win: int, win_tiebreak: int, loss_tiebreak: int, draw: int, loss: int, per_set: int, criteria: list<string>}
      */
     public static function scoring(?TournamentGroup $group = null, ?Tournament $tournament = null): array
     {
@@ -58,14 +59,16 @@ class TournamentTable
     /**
      * Opis punktacji pod tabelą grupy.
      *
-     * @param  array{win: int, win_tiebreak: int, loss_tiebreak: int, loss: int, per_set: int}  $scoring
+     * @param  array{win: int, win_tiebreak: int, loss_tiebreak: int, draw?: int, loss: int, per_set: int}  $scoring
+     * @param  bool  $withDraw  czy wspomnieć o remisie (gdy w grupie był choć jeden)
      */
-    public static function describe(array $scoring): string
+    public static function describe(array $scoring, bool $withDraw = false): string
     {
         return collect([
             __('wygrana :points pkt', ['points' => $scoring['win']]),
             $scoring['win_tiebreak'] !== $scoring['win'] ? __('wygrana w tie-breaku :points pkt', ['points' => $scoring['win_tiebreak']]) : null,
             $scoring['loss_tiebreak'] !== $scoring['loss'] ? __('porażka w tie-breaku :points pkt', ['points' => $scoring['loss_tiebreak']]) : null,
+            $withDraw ? __('remis :points pkt', ['points' => $scoring['draw'] ?? self::DEFAULT_SCORING['draw']]) : null,
             $scoring['loss'] ? __('porażka :points pkt', ['points' => $scoring['loss']]) : null,
             $scoring['per_set'] ? __('plus :points pkt za każdy wygrany set', ['points' => $scoring['per_set']]) : null,
         ])->filter()->implode(', ');
@@ -88,7 +91,7 @@ class TournamentTable
      * @param  Collection<int, TournamentParticipant>  $participants
      * @param  Collection<int, TournamentMatch>  $matches
      * @param  list<int>  $manualOrder
-     * @return Collection<int, array{participant: TournamentParticipant, played: int, won: int, lost: int, points: int, sets_won: int, sets_lost: int, small_won: int, small_lost: int, position: int, manual: bool}>
+     * @return Collection<int, array{participant: TournamentParticipant, played: int, won: int, drawn: int, lost: int, points: int, sets_won: int, sets_lost: int, small_won: int, small_lost: int, position: int, manual: bool}>
      */
     public static function for(Collection $participants, Collection $matches, ?array $scoring = null, array $manualOrder = []): Collection
     {
@@ -150,7 +153,7 @@ class TournamentTable
     {
         $rows = $participants->mapWithKeys(fn (TournamentParticipant $participant) => [$participant->id => [
             'participant' => $participant,
-            'played' => 0, 'won' => 0, 'lost' => 0, 'points' => 0,
+            'played' => 0, 'won' => 0, 'drawn' => 0, 'lost' => 0, 'points' => 0,
             'sets_won' => 0, 'sets_lost' => 0, 'small_won' => 0, 'small_lost' => 0,
         ]])->all();
 
@@ -162,8 +165,12 @@ class TournamentTable
 
                 $tieBreak = min($won, $lost) === max($won, $lost) - 1 && min($won, $lost) > 0;
                 $rows[$id]['played']++;
-                $rows[$id][$won > $lost ? 'won' : 'lost']++;
-                $rows[$id]['points'] += ($won > $lost ? ($tieBreak ? $scoring['win_tiebreak'] : $scoring['win']) : ($tieBreak ? $scoring['loss_tiebreak'] : $scoring['loss'])) + $won * $scoring['per_set'];
+                $rows[$id][$won > $lost ? 'won' : ($won === $lost ? 'drawn' : 'lost')]++;
+                $rows[$id]['points'] += match (true) {
+                    $won === $lost => $scoring['draw'],
+                    $won > $lost => $tieBreak ? $scoring['win_tiebreak'] : $scoring['win'],
+                    default => $tieBreak ? $scoring['loss_tiebreak'] : $scoring['loss'],
+                } + $won * $scoring['per_set'];
                 $rows[$id]['sets_won'] += $won;
                 $rows[$id]['sets_lost'] += $lost;
 
