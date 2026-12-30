@@ -59,6 +59,7 @@
             <div @class(['tv-in grid h-full gap-10', 'grid-cols-2' => $slide['groups']->count() > 1])>
                 @foreach($slide['groups'] as $group)
                     @php($rows = $bracket->groupTable($group))
+                    @php($groupDraws = $rows->sum('drawn') > 0)
                     <section class="flex min-h-0 flex-col overflow-hidden rounded-3xl bg-white/[0.06] ring-1 ring-white/10">
                         <h2 class="flex items-center justify-between px-8 py-5 font-display text-5xl font-bold uppercase" style="background: linear-gradient(90deg, {{ $color }}cc, transparent)">
                             {{ $group->name }}
@@ -73,6 +74,7 @@
                                     <th class="py-3">{{ __('Drużyna') }}</th>
                                     <th class="px-3 py-3 text-center" title="{{ __('Mecze') }}">M</th>
                                     <th class="px-3 py-3 text-center" title="{{ __('Wygrane') }}">W</th>
+                                    @if($groupDraws)<th class="px-3 py-3 text-center" title="{{ __('Remisy') }}">R</th>@endif
                                     <th class="px-3 py-3 text-center" title="{{ __('Porażki') }}">P</th>
                                     <th class="px-3 py-3 text-center">{{ __('Sety') }}</th>
                                     <th class="px-3 py-3 text-center">{{ __('Małe pkt') }}</th>
@@ -91,6 +93,7 @@
                                         </td>
                                         <td class="px-3 py-3 text-center tabular-nums">{{ $row['played'] }}</td>
                                         <td class="px-3 py-3 text-center text-emerald-300 tabular-nums">{{ $row['won'] }}</td>
+                                        @if($groupDraws)<td class="px-3 py-3 text-center text-white/60 tabular-nums">{{ $row['drawn'] }}</td>@endif
                                         <td class="px-3 py-3 text-center text-red-300 tabular-nums">{{ $row['lost'] }}</td>
                                         <td class="px-3 py-3 text-center tabular-nums">{{ $row['sets_won'] }}:{{ $row['sets_lost'] }}</td>
                                         <td class="px-3 py-3 text-center text-white/60 tabular-nums">{{ $row['small_won'] }}:{{ $row['small_lost'] }}</td>
@@ -101,7 +104,7 @@
                         </table>
                         {{-- Zasady tabeli drobnym drukiem, jak na stronie turnieju --}}
                         <p class="mt-auto px-8 pt-4 pb-5 text-lg leading-snug text-white/40">
-                            {{ __('Punktacja') }}: {{ \App\Support\TournamentTable::describe($scoring) }}.
+                            {{ __('Punktacja') }}: {{ \App\Support\TournamentTable::describe($scoring, $groupDraws) }}.
                             {{ ($scoring['criteria'][0] ?? 'points') === 'points' ? __('Przy równej liczbie punktów') : __('Kolejność w tabeli') }}: {{ \App\Support\TournamentTable::describeCriteria($scoring) }}.
                             @if(filled($group->manual_order)) {{ __('Kolejność ustalona przez organizatora.') }} @endif
                         </p>

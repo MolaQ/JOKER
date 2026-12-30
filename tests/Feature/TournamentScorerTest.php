@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\RivalTeam;
 use App\Models\Tournament;
 use App\Models\User;
+use App\Support\TournamentTable;
 use App\UserRole;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Once;
@@ -75,16 +76,40 @@ test('a late start keeps the schedule and shows a possible delay on later matche
     expect($this->third->fresh()->possibleDelay())->toBeNull();
 });
 
-test('finishing a match needs a winner', function () {
+test('finishing a bracket match needs a winner', function () {
+    $this->actingAs(User::factory()->admin()->create());
+    $final = $this->first->category->matches()->create(['stage' => 'playoff', 'bracket_round' => 1, 'home_participant_id' => $this->first->home_participant_id, 'away_participant_id' => $this->first->away_participant_id, 'starts_at' => '2026-11-15 14:00', 'court' => 'Boisko 1']);
+
+    Livewire::test(TournamentScorer::class, ['tournament' => $this->tournament])
+        ->call('start', $final->id)
+        ->set('rows.'.$final->id.'.sets', '25:20, 20:25')
+        ->call('save', $final->id, true)
+        ->assertHasErrors('rows.'.$final->id.'.sets');
+
+    expect($final->fresh()->is_live)->toBeTrue()->and($final->fresh()->isFinished())->toBeFalse();
+});
+
+test('a group match can end in a draw and counts in the group table', function () {
     $this->actingAs(User::factory()->admin()->create());
 
     Livewire::test(TournamentScorer::class, ['tournament' => $this->tournament])
         ->call('start', $this->first->id)
         ->set('rows.'.$this->first->id.'.sets', '25:20, 20:25')
         ->call('save', $this->first->id, true)
-        ->assertHasErrors('rows.'.$this->first->id.'.sets');
+        ->assertHasNoErrors();
 
-    expect($this->first->fresh()->is_live)->toBeTrue();
+    $match = $this->first->fresh();
+    expect($match->is_live)->toBeFalse()
+        ->and($match->isFinished())->toBeTrue()
+        ->and($match->isDraw())->toBeTrue()
+        ->and($match->winner())->toBeNull()
+        ->and($match->loser())->toBeNull();
+
+    $rows = TournamentTable::for($match->category->participants, collect([$match]), TournamentTable::scoring(tournament: $this->tournament));
+    $home = $rows->firstWhere('participant.id', $match->home_participant_id);
+    $away = $rows->firstWhere('participant.id', $match->away_participant_id);
+    expect($home)->toMatchArray(['played' => 1, 'won' => 0, 'drawn' => 1, 'lost' => 0, 'points' => 1, 'sets_won' => 1, 'sets_lost' => 1])
+        ->and($away)->toMatchArray(['played' => 1, 'drawn' => 1, 'points' => 1]);
 });
 
 test('a match result can carry an optional highlight like MVP', function () {

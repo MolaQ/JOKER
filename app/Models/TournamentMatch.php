@@ -109,15 +109,34 @@ class TournamentMatch extends Model
 
     /**
      * Wynik trwającego meczu (organizator może wpisywać go na bieżąco) nie liczy się jeszcze do tabel i drabinki.
+     * Remis w setach (np. 1:1 przy meczach na dwa sety) kończy mecz tylko w fazie grupowej;
+     * mecz drabinki i o miejsce musi mieć zwycięzcę.
      */
     public function isFinished(): bool
     {
-        return ! $this->is_live && $this->home_sets !== null && $this->away_sets !== null && $this->home_sets !== $this->away_sets;
+        return ! $this->is_live && $this->home_sets !== null && $this->away_sets !== null
+            && ($this->home_sets !== $this->away_sets || ($this->allowsDraw() && $this->home_sets > 0));
+    }
+
+    /**
+     * Czy mecz może skończyć się remisem: tylko mecz grupowy, który nie decyduje o miejscu.
+     */
+    public function allowsDraw(): bool
+    {
+        return $this->stage === self::STAGE_GROUP && $this->placeAtStake() === null;
+    }
+
+    /**
+     * Zakończony mecz bez zwycięzcy (równo setów).
+     */
+    public function isDraw(): bool
+    {
+        return $this->isFinished() && $this->home_sets === $this->away_sets;
     }
 
     public function winner(): ?TournamentParticipant
     {
-        if (! $this->isFinished()) {
+        if (! $this->isFinished() || $this->isDraw()) {
             return null;
         }
 
@@ -126,7 +145,7 @@ class TournamentMatch extends Model
 
     public function loser(): ?TournamentParticipant
     {
-        if (! $this->isFinished()) {
+        if (! $this->isFinished() || $this->isDraw()) {
             return null;
         }
 

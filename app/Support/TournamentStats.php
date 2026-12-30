@@ -186,14 +186,15 @@ class TournamentStats
 
         foreach ($this->games as $game) {
             $match = $game['match'];
-            $homeWon = $match->home_sets > $match->away_sets;
+            // Remis w setach (mecz grupowy na dwa sety, 1:1) to dla obu stron mecz bez wygranej.
+            $winnerSide = $match->home_sets === $match->away_sets ? null : ($match->home_sets > $match->away_sets ? 'home' : 'away');
             $sets = $game['sets'];
             $tiebreak = self::hasTiebreak($sets);
 
             foreach (['home' => 0, 'away' => 1] as $side => $index) {
                 $participant = $game[$side];
                 $key = $game['category']->id.':'.$participant->id;
-                $won = $side === 'home' ? $homeWon : ! $homeWon;
+                $won = $side === $winnerSide;
                 $row = $rows[$key] ?? [
                     'participant' => $participant,
                     'name' => $participant->name().($this->withCategory ? ' · '.$game['category']->name : ''),

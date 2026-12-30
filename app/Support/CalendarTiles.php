@@ -216,7 +216,7 @@ class CalendarTiles
         if ($finished) {
             $bothOurs = $match->home?->isOwnTeam() && $match->away?->isOwnTeam();
             $won = $ourHome ? $match->home_sets > $match->away_sets : $match->away_sets > $match->home_sets;
-            $outcome = $bothOurs ? 'derby' : ($won ? 'win' : 'loss');
+            $outcome = $bothOurs ? 'derby' : ($match->isDraw() ? 'draw' : ($won ? 'win' : 'loss'));
         }
 
         return [
@@ -235,6 +235,7 @@ class CalendarTiles
                 'win' => __('Wygrana'),
                 'loss' => __('Porażka'),
                 'derby' => __('Nasze drużyny'),
+                'draw' => __('Remis'),
                 default => __('Turniej'),
             },
             'date' => Str::ucfirst($match->starts_at->translatedFormat('l, j F, H:i')),

@@ -123,7 +123,7 @@ class PushNotifier
         $category = $match->category;
         $vars = $this->tournamentVars($match) + [
             'wynik' => "{$match->home_sets}:{$match->away_sets}",
-            'zwyciezca' => (string) $match->winner()?->name(),
+            'zwyciezca' => $match->isDraw() ? __('remis') : (string) $match->winner()?->name(),
         ];
 
         $this->send($this->text('push_tpl_tournament_title', $vars), $this->text('push_tpl_tournament_body', $vars), route('tournaments.show', ['tournament' => $category->tournament, 'category' => $category->slug()]), 'tournament-match-'.$match->id, audience: $this->tournamentAudience($match, 'tournaments'));
