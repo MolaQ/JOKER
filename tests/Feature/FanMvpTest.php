@@ -5,8 +5,10 @@ use App\Livewire\FanMvpPanel;
 use App\Models\FanMvpVote;
 use App\Models\Game;
 use App\Models\Player;
+use App\Models\RivalTeam;
 use App\Models\Season;
 use App\Models\Team;
+use App\Models\Tournament;
 use App\Models\User;
 use App\Permission;
 use App\Support\FanMvp;
@@ -256,4 +258,23 @@ test('the admin panel lists who voted for whom in every match', function () {
 
     $trainer = User::factory()->create(['role' => UserRole::Trainer, 'is_active' => true]);
     $this->actingAs($trainer)->get(route('admin.fan-mvp.index'))->assertForbidden();
+});
+
+test('w meczu turnieju rozpoczętym przed godziną z harmonogramu można głosować od razu, także w trakcie remisu', function () {
+    $tournament = Tournament::create(['name' => 'Memoriał', 'start_date' => today()->toDateString(), 'has_page' => true]);
+    $category = $tournament->categories()->create(['name' => 'Kadeci', 'display_order' => 0]);
+    $own = $category->participants()->create(['competitor_type' => 'team', 'competitor_id' => $this->team->id]);
+    $rival = $category->participants()->create(['competitor_type' => 'rival_team', 'competitor_id' => RivalTeam::create(['full_name' => 'Sparta'])->id]);
+    // Turniej idzie szybciej: stolik rozpoczął mecz z godziną planowaną, która jeszcze nie minęła.
+    $match = $category->matches()->create(['stage' => 'group', 'home_participant_id' => $own->id, 'away_participant_id' => $rival->id, 'starts_at' => now()->addMinutes(40), 'court' => 'Boisko 1']);
+
+    expect(FanMvp::state($match->fresh()))->toBe('before');
+
+    $match->update(['is_live' => true, 'sets_score' => [[25, 20], [20, 25]], 'home_sets' => 1, 'away_sets' => 1]);
+
+    expect(FanMvp::state($match->fresh()))->toBe('open')
+        ->and(FanMvp::vote($this->fan, $match->fresh(), $this->adam->id))->toBeNull()
+        ->and(FanMvp::openNow()->pluck('url')->all())->toContain(route('tournaments.matches.show', [$tournament, $match]).'#kibicowskie-mvp');
+
+    $this->actingAs($this->fan)->get(route('tournaments.matches.show', [$tournament, $match]))->assertOk()->assertSee('kibicowskie-mvp', false)->assertSee('Atakujący');
 });
