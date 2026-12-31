@@ -63,6 +63,7 @@ export function registerCalendarDetails() {
                 return {
                     win: 'text-emerald-600',
                     loss: 'text-red-600',
+                    draw: 'text-orange-600',
                     derby: 'text-sky-club-dark',
                 }[match.outcome] ?? 'text-zinc-500';
             },

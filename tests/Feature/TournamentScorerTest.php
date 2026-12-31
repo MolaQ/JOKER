@@ -6,6 +6,7 @@ use App\Livewire\TournamentScorer;
 use App\Models\AuditLog;
 use App\Models\RivalTeam;
 use App\Models\Tournament;
+use App\Models\TournamentParticipant;
 use App\Models\User;
 use App\Support\TournamentTable;
 use App\UserRole;
@@ -110,6 +111,25 @@ test('a group match can end in a draw and counts in the group table', function (
     $away = $rows->firstWhere('participant.id', $match->away_participant_id);
     expect($home)->toMatchArray(['played' => 1, 'won' => 0, 'drawn' => 1, 'lost' => 0, 'points' => 1, 'sets_won' => 1, 'sets_lost' => 1])
         ->and($away)->toMatchArray(['played' => 1, 'drawn' => 1, 'points' => 1]);
+});
+
+test('draw points follow the panel setting and are described on the tournament page after a draw', function () {
+    $this->actingAs(User::factory()->admin()->create());
+    $category = $this->first->category;
+    $group = $category->groups()->create(['name' => 'Grupa A']);
+    $this->first->update(['tournament_group_id' => $group->id]);
+    TournamentParticipant::whereKey([$this->first->home_participant_id, $this->first->away_participant_id])->update(['tournament_group_id' => $group->id]);
+    $this->tournament->update(['scoring' => ['win' => 3, 'win_tiebreak' => 2, 'loss_tiebreak' => 1, 'loss' => 0, 'per_set' => 0]]);
+
+    expect(TournamentTable::scoring($group->fresh())['draw'])->toBe(1);
+    $this->get(route('tournaments.show', [$this->tournament, 'tab' => 'groups']))->assertDontSee('remis 1 pkt');
+
+    $this->tournament->update(['scoring' => ['win' => 3, 'win_tiebreak' => 2, 'loss_tiebreak' => 1, 'draw' => 2, 'loss' => 0, 'per_set' => 0]]);
+    $this->first->update(['sets_score' => [[25, 20], [20, 25]], 'home_sets' => 1, 'away_sets' => 1, 'is_live' => false]);
+
+    $row = $group->fresh()->table()->firstWhere('participant.id', $this->first->home_participant_id);
+    expect($row['drawn'])->toBe(1)->and($row['points'])->toBe(2);
+    $this->get(route('tournaments.show', [$this->tournament, 'tab' => 'groups']))->assertSee('remis 2 pkt');
 });
 
 test('a match result can carry an optional highlight like MVP', function () {

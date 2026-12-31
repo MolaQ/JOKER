@@ -3,10 +3,12 @@
 @php
     use App\Support\TournamentTable;
 
-    $notes = $groups->mapWithKeys(function ($group) use ($tournament) {
+    // Punkty za remis są w opisie, gdy w którejś grupie padł remis (inaczej zasady mówią tylko o wygranych i porażkach).
+    $withDraw = $groups->contains(fn ($group) => $group->matches->contains(fn ($match) => $match->isDraw()));
+    $notes = $groups->mapWithKeys(function ($group) use ($tournament, $withDraw) {
         $scoring = TournamentTable::scoring($group, $tournament);
 
-        return [$group->name => __('Punktacja').': '.TournamentTable::describe($scoring).'. '.(($scoring['criteria'][0] ?? 'points') === 'points' ? __('Przy równej liczbie punktów') : __('Kolejność w tabeli')).': '.TournamentTable::describeCriteria($scoring).'.'];
+        return [$group->name => __('Punktacja').': '.TournamentTable::describe($scoring, $withDraw).'. '.(($scoring['criteria'][0] ?? 'points') === 'points' ? __('Przy równej liczbie punktów') : __('Kolejność w tabeli')).': '.TournamentTable::describeCriteria($scoring).'.'];
     });
     $manual = $groups->filter(fn ($group) => filled($group->manual_order))->pluck('name');
 @endphp
