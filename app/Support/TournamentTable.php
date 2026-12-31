@@ -49,7 +49,8 @@ class TournamentTable
     public static function scoring(?TournamentGroup $group = null, ?Tournament $tournament = null): array
     {
         $tournament ??= $group?->category?->tournament;
-        $custom = $group?->scoring ?: ($tournament?->scoring ?: []);
+        // Własna punktacja grupy zapisana przed dodaniem punktów za remis bierze je z turnieju.
+        $custom = $group?->scoring ? $group->scoring + ($tournament?->scoring ?: []) : ($tournament?->scoring ?: []);
         $criteria = array_values(array_intersect((array) ($custom['criteria'] ?? self::DEFAULT_CRITERIA), array_keys(self::CRITERIA)));
 
         return collect(self::DEFAULT_SCORING)->map(fn (int $default, string $key) => (int) ($custom[$key] ?? $default))->all()
